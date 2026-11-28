@@ -50,17 +50,16 @@ Deze build is getest met het **Ai-Thinker ESP32-Audio-Kit Serial to WI-FI Develo
 DIP-schakelaars op de Audio Kit v2.2: 2 en 3 **ON**, 1, 4 en 5 **OFF**.
 
 ## SD-kaart voorbereiden
-Pak `SD card files.zip` uit en zet de bestanden in de **root** van de SD-kaart:
+Je hoeft alleen je zenderlijst op de SD-kaart te zetten. Pak `SD card files.zip` uit en zet `zender_data.csv` in de **root** van de SD-kaart (zie [voorbeeld](#voorbeeld-zender_datacsv)).
 
-| Bestand / map | Inhoud |
+Wil je ook mp3's afspelen, maak dan mappen `/mp3_0`, `/mp3_1`, … aan en zet daar je mp3-bestanden in (alleen mp3's).
+
+De radio maakt de overige bestanden zelf aan:
+
+| Bestand / map | Wordt aangemaakt door |
 |---|---|
-| `/zender_data.csv` | Je zenderlijst, zie [voorbeeld](#voorbeeld-zender_datacsv) |
-| `/ssid` | Naam van je WiFi-netwerk (mag leeg blijven, zie [Eerste start](#eerste-start)) |
-| `/pswd` | Wachtwoord van je WiFi-netwerk (mag leeg blijven) |
-| `/totaal` | Wordt door **mp3 lijst maken** ingevuld |
-| `/mp3_0`, `/mp3_1`, … | Optioneel: mappen met je mp3's. Zet hier alleen mp3-bestanden in. |
-
-De mappen `/songlijst0`, `/songlijst1`, … worden automatisch aangemaakt door **mp3 lijst maken**.
+| `/ssid`, `/pswd` | De [netwerkpagina](#netwerkinstellingen), als je daar je WiFi-gegevens invult |
+| `/totaal`, `/songlijst0`, `/songlijst1`, … | [mp3 lijst maken](#mp3-lijst-maken) |
 
 > Het bestand `/ip` uit oudere versies wordt niet meer gebruikt en mag weg: de radio krijgt zijn IP-adres automatisch van je router.
 
@@ -68,7 +67,7 @@ De mappen `/songlijst0`, `/songlijst1`, … worden automatisch aangemaakt door *
 1. Plaats de microSD-kaart in de ESP32 en zet hem aan.
 2. **Nog geen WiFi ingesteld** (of verbinden lukt niet binnen 15 seconden)?
    De radio start dan als access point. Verbind je telefoon met WiFi-netwerk **`ESP32webradio`** (wachtwoord **`ESP32pswd`**) en open **http://192.168.4.1**. Vul op de [netwerkpagina](#netwerkinstellingen) je WiFi-naam en wachtwoord in en druk op **Bevestig**. De radio herstart na 5 seconden.
-   _Je kunt de naam en het wachtwoord ook rechtstreeks in de bestanden `/ssid` en `/pswd` op de SD-kaart zetten._
+   _Liever zonder telefoon? Maak dan op de SD-kaart een bestand `/ssid` met je WiFi-naam en een bestand `/pswd` met je wachtwoord._
 3. Is de radio met je WiFi verbonden, dan begint hij de laatst gekozen zender af te spelen.
 4. Open in je browser **http://webradio.local** of `http://<IP-adres>`. Het IP-adres krijgt de radio automatisch van je router (DHCP); je ziet het onderaan de webpagina en in de seriële monitor (115200 baud).
    > Op sommige Android-toestellen werkt `webradio.local` niet; gebruik dan het IP-adres of zet in je router een DHCP-reservering.
