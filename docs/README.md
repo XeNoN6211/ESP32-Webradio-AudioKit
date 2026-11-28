@@ -52,7 +52,8 @@ DIP-schakelaars op de Audio Kit v2.2: 2 en 3 **ON**, 1, 4 en 5 **OFF**.
 1. Plaats de microSD-kaart met `zender_data.csv` in de ESP32.
 2. Start de ESP32 op.
 3. Verbind met je router **of** met het AP `ESP32webradio` (wachtwoord: `ESP32pswd`).  
-4. Open in je browser: `http://<IP-adres>` van de ESP32.
+4. Open in je browser: **http://webradio.local** of `http://<IP-adres>` van de ESP32. Het IP-adres krijgt de radio automatisch van je router (DHCP); je ziet het onderaan de webpagina en in de seriële monitor.
+   > Op sommige Android-toestellen werkt `webradio.local` niet; gebruik dan het IP-adres of zet in je router een DHCP-reservering.
 
 ## Webinterface
 
@@ -80,7 +81,7 @@ DIP-schakelaars op de Audio Kit v2.2: 2 en 3 **ON**, 1, 4 en 5 **OFF**.
 ### Netwerkinstellingen
 ![Netwerkinstellingen](img/04-network.png)
 
-- In **AP-modus** kun je **SSID**, **PSWD** en gewenst **IP-adres** instellen.
+- In **AP-modus** kun je **SSID** en **PSWD** instellen. Het IP-adres wordt automatisch door je router toegekend.
 - Na bevestigen herstart de ESP32.
 
 ### MP3-lijst maken
@@ -113,7 +114,7 @@ KEXP,http://kexp-mp3-128.streamguys1.com/kexp128.mp3
   Controleer of elke URL in `zender_data.csv` met `http` begint _(het systeem filtert hierop)_.
 
 - **Webinterface laadt niet**  
-  Controleer het IP-adres in de seriële monitor of verbind met het AP `ESP32webradio`.
+  Probeer http://webradio.local, controleer het IP-adres in de seriële monitor of in je router, of verbind met het AP `ESP32webradio`.
 
 - **MP3-speler start niet**  
   Controleer of `/totaal` en `/songlijstX`-bestanden/mappen zijn aangemaakt. Zo niet, laat opnieuw **mp3 lijst maken** lopen.

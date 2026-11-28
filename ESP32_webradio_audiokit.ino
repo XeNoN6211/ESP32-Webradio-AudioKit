@@ -20,7 +20,7 @@
 * SOFTWARE.
 
 ESP32_webradio_audiokit.ino
-Version: 1.12
+Version: 1.13
 Copyright (c) 2025 XeNoN62
 Date: 2026-11-28
 Arduino IDE: 2.3.11
@@ -48,12 +48,18 @@ SD structuur (voorbeeld):
   - /zender_data.csv (zonder header, kolom1 = naam,url)
   - /ssid            (bevat je WiFi SSID, afsluiten met newline)
   - /pswd            (bevat je WiFi wachtwoord, afsluiten met newline)
-  - /ip              (bijv. "192.168.25.45\n")
+  - /ip              wordt niet meer gebruikt (IP adres komt via DHCP van de router)
   - /mp3_0, /mp3_1   (subfolders met mp3's) -> daarna "Maak mp3 lijst" gebruiken via web
 
 Web UI:
   - Keuze van zenders, EQ/Volume, zenderlijst bewerken
   - Play / Stop knoppen toegevoegd
+
+Wijzigingen 1.13:
+  - Geen vast IP adres meer: de radio krijgt een dynamisch adres (DHCP) van
+    de router. Invulvelden en het bestand /ip zijn vervallen.
+  - Bereikbaar via http://webradio.local (mDNS); het actuele IP adres staat
+    onderaan de webpagina en in de seriele monitor.
 
 Wijzigingen 1.12:
   - Dark mode schakelaar rechtsboven in de webinterface (keuze wordt in de
@@ -64,8 +70,6 @@ Wijzigingen 1.11 (Arduino IDE 2.3.11 / core 3.3.x / ESP32-audioI2S 4.x):
     audio_showstreamtitle() en audio_eof_mp3() worden door audioI2S 4.x niet
     meer aangeroepen (songtitel bleef leeg, mp3 speler stopte na 1 nummer).
   - MCLK (GPIO0) wordt nu via audio.setPinout() ingesteld.
-  - readIP() gebruikt nu IPAddress.fromString(); de oude parser liet het
-    laatste cijfer van elk getal vallen (192 werd 19).
   - Herstart na netwerkinstellingen gebeurt nu in loop() i.p.v. in de
     webserver-callback (delay() daar gaf watchdog-resets).
   - createDir() blijft niet meer eeuwig hangen (watchdog) als songlijst al bestaat.
@@ -80,6 +84,7 @@ Veel luisterplezier!
 
 #include "Arduino.h"
 #include "WiFi.h"
+#include <ESPmDNS.h>
 #include "Audio.h"
 #include <SPI.h>
 #include <Preferences.h>
@@ -145,10 +150,6 @@ int mp3_folder_teller;
 int teller = 0;
 int mp3_aantal;
 int gn_keuze = 0;
-int ip_1_int = 192;
-int ip_2_int = 168;
-int ip_3_int = 1;
-int ip_4_int = 177;
 unsigned long wacht_op_netwerk;
 unsigned long inlezen_begin;
 unsigned long inlezen_nu;
@@ -170,7 +171,6 @@ bool mp3_modus = false;               // true zolang de mp3 speler actief is
 volatile bool volgend_mp3 = false;   // gezet door audio callback bij einde mp3
 volatile bool herstarten = false;     // gezet door webserver na opslaan netwerkgegevens
 unsigned long herstart_tijd = 0;
-char ip_char[20];
 char songfile[200];
 char mp3file[200];
 char song[200];
@@ -195,10 +195,6 @@ char leeg[1] = {0};
 char zenderarray[MAX_AANTAL_KANALEN][40];
 char urlarray[MAX_AANTAL_KANALEN][196];
 
-const char* IP_1_KEUZE = "ip_1_keuze";
-const char* IP_2_KEUZE = "ip_2_keuze";
-const char* IP_3_KEUZE = "ip_3_keuze";
-const char* IP_4_KEUZE = "ip_4_keuze";
 const char* KEUZEMIN_INPUT = "minKeuze";
 const char* KEUZEPLUS_INPUT = "plusKeuze";
 const char* BEVESTIGKEUZE_INPUT ="bevestigKeuze";
@@ -234,15 +230,10 @@ String streamsong =      "                                                      
 String mp3_folder =      "                   ";
 String songlijst_folder = "                   ";
 String mp3test = "mp3";
-String ip_1_string = "   ";
-String ip_2_string = "   ";
-String ip_3_string = "   ";
-String ip_4_string = "   ";
-String ip_string = "                   ";
+const char* MDNS_NAAM = "webradio";   // bereikbaar als http://webradio.local
 
 /* ---------- Functie-prototypes (om volgorde-issues bij compilatie te voorkomen) ---------- */
 void readFile(fs::FS &fs, const char * path);
-void readIP(fs::FS &fs, const char * path);
 void deleteFile(fs::FS &fs, const char * path);
 void appendFile(fs::FS &fs, const char * path, const char * message);
 void writeFile(fs::FS &fs, const char * path, const char * message);
@@ -275,39 +266,6 @@ void readFile(fs::FS &fs, const char * path){
       teller++;
     }
     file.close();
-}
-
-void readIP(fs::FS &fs, const char * path){
-    File file = fs.open(path);
-    if(!file){
-      return;
-    }
-    teller = 0;
-    inputString = "";
-    while(file.available()){
-      inputString += char(file.read());
-      teller++;
-    }
-    file.close();
-    // spaties/newlines verwijderen (ook die tussen de getallen, zie webformulier)
-    String schoon = "";
-    for(unsigned int i = 0; i < inputString.length(); i++){
-      char c = inputString[i];
-      if((c >= '0' && c <= '9') || c == '.'){
-        schoon += c;
-      }
-    }
-    IPAddress ip;
-    if(ip.fromString(schoon)){
-      ip_1_int = ip[0];
-      ip_2_int = ip[1];
-      ip_3_int = ip[2];
-      ip_4_int = ip[3];
-    }
-    else{
-      Serial.print("Ongeldig IP adres in /ip: ");
-      Serial.println(inputString);
-    }
 }
 
 void deleteFile(fs::FS &fs, const char * path){
@@ -667,7 +625,8 @@ const char index_html[] = R"rawliteral(
     </form>
     <br>
     <br>
-    <h6>Copyright &copy; XeNoN62 - V1.12. All Rights Reserved.</h6>
+    <p><small><center>IP: %ip_adres% &nbsp;&middot;&nbsp; http://webradio.local</center></small></p>
+    <h6>Copyright &copy; XeNoN62 - V1.13. All Rights Reserved.</h6>
     <script>
       function bevestig(){
         setTimeout(function(){document.location.reload();},250);
@@ -764,20 +723,6 @@ const char netwerk_html[] = R"rawliteral(
     <div class="kader">
       <div class="links"><b>pswd :</b></div>
       <div class="links_midden"><input type="text" style="text-align:center;" name="pswd"></div>
-    </div>
-    <div class="blanco_20">&nbsp;</div>
-    </small>
-    <h5><center>Gewenst IP address (default 192.168.1.177)</center></h5>
-    <div class="kader">
-      <center>
-        <input type="text" style="text-align:center;" value="%ip_address_1%" name="ip_1_keuze" size=1>
-        &nbsp;&nbsp;
-        <input type="text" style="text-align:center;" value="%ip_address_2%" name="ip_2_keuze" size=1>
-        &nbsp;&nbsp;
-        <input type="text" style="text-align:center;" value="%ip_address_3%" name="ip_3_keuze" size=1>
-        &nbsp;&nbsp;
-        <input type="text" style="text-align:center;" value="%ip_address_4%" name="ip_4_keuze" size=1>
-      </center>
     </div>
     <div class="blanco_20">&nbsp;</div>
     </small>
@@ -947,17 +892,8 @@ String processor(const String& var){
     aantal.toCharArray(mp3_lijst_aantal, (aantal.length() + 1));
     return(mp3_lijst_folder);
   }
-  if(var == "ip_address_1"){
-    return(String(ip_1_int));
-  }
-  if(var == "ip_address_2"){
-    return(String(ip_2_int));
-  }
-  if(var == "ip_address_3"){
-    return(String(ip_3_int));
-  }
-  if(var == "ip_address_4"){
-    return(String(ip_4_int));
+  if(var == "ip_adres"){
+    return(WiFi.localIP().toString());
   }
   return String();
 }
@@ -1216,24 +1152,9 @@ void html_input(){
         writeFile(SD, "/pswd", password);
         pswd_ingevuld = true;
       }
-      if(request->hasParam(IP_1_KEUZE)){
-        ip_1_string = (request->getParam(IP_1_KEUZE)->value()) +String(terminator);
-      }
-      if(request->hasParam(IP_2_KEUZE)){
-        ip_2_string = (request->getParam(IP_2_KEUZE)->value()) +String(terminator);
-      }
-      if(request->hasParam(IP_3_KEUZE)){
-        ip_3_string = (request->getParam(IP_3_KEUZE)->value()) +String(terminator);
-      }
-      if(request->hasParam(IP_4_KEUZE)){
-        ip_4_string = (request->getParam(IP_4_KEUZE)->value()) +String(terminator);
-      }
       if((ssid_ingevuld) && (pswd_ingevuld)){
         ssid_ingevuld = false;
         pswd_ingevuld = false;
-        ip_string = ip_1_string + "." + ip_2_string + "." + ip_3_string + "." + ip_4_string;
-        ip_string.toCharArray(ip_char, (ip_string.length() + 1));
-        writeFile(SD, "/ip", ip_char);
         Serial.println("Restart over 5 seconden");
         herstart_tijd = millis();
         herstarten = true;
@@ -1286,10 +1207,10 @@ void setup(){
   inputString.toCharArray(ssid, teller);
   readFile(SD, "/pswd");
   inputString.toCharArray(password, teller);
-  readIP(SD, "/ip");
   WiFi.disconnect();
   WiFi.mode(WIFI_STA);
-  WiFi.begin(ssid, password);
+  WiFi.setHostname(MDNS_NAAM);
+  WiFi.begin(ssid, password);   // dynamisch IP adres (DHCP)
 
   netwerk = true;
   wacht_op_netwerk = millis();
@@ -1301,23 +1222,11 @@ void setup(){
     }
   }
   if(netwerk == true){
-    IPAddress subnet(WiFi.subnetMask());
-    IPAddress gateway(WiFi.gatewayIP());
-    IPAddress dns(WiFi.dnsIP(0));
-    IPAddress static_ip(ip_1_int, ip_2_int, ip_3_int, ip_4_int);
-    WiFi.disconnect();
-    if (WiFi.config(static_ip, gateway, subnet, dns, dns) == false) {
-      Serial.println("Configuration failed.");
-    }
-    WiFi.mode(WIFI_STA);
-    WiFi.begin(ssid, password);
-    wacht_op_netwerk = millis();
-    while(WiFi.status() != WL_CONNECTED){
-      delay(500);
-      if(millis() - wacht_op_netwerk > 15000){
-        netwerk = false;
-        break;
-      }
+    Serial.print("Verbonden, IP adres: ");
+    Serial.println(WiFi.localIP());
+    if(MDNS.begin(MDNS_NAAM)){
+      MDNS.addService("http", "tcp", 80);
+      Serial.println("Ook bereikbaar via http://webradio.local");
     }
     keuze = gekozen;
     radio_gekozen();
