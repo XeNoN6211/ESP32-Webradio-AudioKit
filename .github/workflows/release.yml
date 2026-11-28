@@ -1,0 +1,81 @@
+# Maakt automatisch een GitHub release als het versienummer (VERSIE) in
+# ESP32_webradio_audiokit.ino nieuw is.
+#
+# - Draait na elke push/merge naar master die de sketch of deze workflow wijzigt.
+# - Bestaat de release Vx.xx al, dan gebeurt er niets.
+# - Release-tekst = versiegeschiedenis uit de sketch, sinds de vorige release.
+# - Bijlagen: de sketch en "SD card files.zip".
+# - Handmatig starten kan via Actions -> Release -> Run workflow.
+
+name: Release
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - ESP32_webradio_audiokit.ino
+      - .github/workflows/release.yml
+      - .github/scripts/release_notes.py
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Versie bepalen
+        id: versie
+        run: |
+          versie="$(python3 .github/scripts/release_notes.py versie)"
+          echo "versie=$versie" >> "$GITHUB_OUTPUT"
+          echo "tag=V$versie" >> "$GITHUB_OUTPUT"
+          echo "Versie in sketch: $versie"
+
+      - name: Bestaat de release al?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.versie.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG bestaat al, niets te doen."
+            echo "bestaat=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "bestaat=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Release-tekst maken
+        if: steps.check.outputs.bestaat == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSIE: ${{ steps.versie.outputs.versie }}
+        run: |
+          # vorige release = hoogste bestaande Vx.xx die lager is dan de huidige versie
+          vorige="$(gh release list --limit 100 --json tagName -q '.[].tagName' \
+            | sed -n 's/^[Vv]\([0-9][0-9.]*\)$/\1/p' \
+            | { cat; echo "$VERSIE"; } | sort -V | uniq \
+            | awk -v v="$VERSIE" '$0==v{print prev; exit} {prev=$0}')"
+          echo "Vorige release: ${vorige:-geen}"
+          python3 .github/scripts/release_notes.py notes "$vorige" > release-notes.md
+          cat release-notes.md
+
+      - name: Release maken
+        if: steps.check.outputs.bestaat == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.versie.outputs.tag }}
+        run: |
+          gh release create "$TAG" \
+            --target "$GITHUB_SHA" \
+            --title "$TAG" \
+            --notes-file release-notes.md \
+            "ESP32_webradio_audiokit.ino" \
+            "SD card files.zip"
