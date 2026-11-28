@@ -61,6 +61,7 @@ DIP-schakelaars op de Audio Kit v2.2: 2 en 3 **ON**, 1, 4 en 5 **OFF**.
 
 - Bovenin zie je de huidige zender en (indien beschikbaar) de songtitel.
 - Met **- / + / OK** kies je een zender uit je lijst.
+- Rechtsboven zit de schakelaar **Donker** voor dark mode. Je keuze wordt per browser onthouden; heb je nog niets gekozen, dan volgt de pagina de licht/donker-instelling van je telefoon of computer.
 
 ### EQ & Volume
 ![EQ & Volume](img/02-eq-volume.png)

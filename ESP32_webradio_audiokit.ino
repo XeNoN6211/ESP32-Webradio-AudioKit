@@ -20,7 +20,7 @@
 * SOFTWARE.
 
 ESP32_webradio_audiokit.ino
-Version: 1.11
+Version: 1.12
 Copyright (c) 2025 XeNoN62
 Date: 2026-11-28
 Arduino IDE: 2.3.11
@@ -54,6 +54,10 @@ SD structuur (voorbeeld):
 Web UI:
   - Keuze van zenders, EQ/Volume, zenderlijst bewerken
   - Play / Stop knoppen toegevoegd
+
+Wijzigingen 1.12:
+  - Dark mode schakelaar rechtsboven in de webinterface (keuze wordt in de
+    browser onthouden; zonder keuze volgt hij de instelling van je telefoon/pc).
 
 Wijzigingen 1.11 (Arduino IDE 2.3.11 / core 3.3.x / ESP32-audioI2S 4.x):
   - Audio callbacks omgezet naar Audio::audio_info_callback. De oude functies
@@ -533,15 +537,59 @@ void lees_CSV(){
 }
 
 /* --------------------- HTML --------------------- */
+// Gedeelde stijl en script voor de dark mode schakelaar.
+// Let op: geen procentteken gebruiken in de HTML pagina's, dat is het
+// placeholder-teken van de template processor.
+const char thema_css[] = R"rawliteral(
+.thema-ruimte{height:22px;}
+.thema{position:absolute;top:8px;right:10px;font-family:sans-serif;font-size:12px;display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none;}
+.thema input{display:none;}
+.schuif{width:36px;height:20px;background:#bbb;border-radius:10px;position:relative;}
+.schuif:after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:8px;background:#fff;}
+html.klaar .schuif{transition:background .2s;}
+html.klaar .schuif:after{transition:left .2s;}
+.thema input:checked + .schuif{background:#4a90e2;}
+.thema input:checked + .schuif:after{left:18px;}
+html.donker{color-scheme:dark;}
+html.donker body{background:#121212;color:#e6e6e6;}
+html.donker input[type=text]{background:#1e1e1e;color:#e6e6e6;border:1px solid #555;}
+html.donker input[type=submit]{background:#2c2c2c;color:#e6e6e6;border:1px solid #555;border-radius:4px;}
+html.donker input[type=submit]:active{background:#3a3a3a;}
+)rawliteral";
+
+const char thema_js[] = R"rawliteral(
+(function(){
+  var t = null;
+  try { t = localStorage.getItem('thema'); } catch(e) {}
+  var donker = (t === 'donker') || (t === null && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  if (donker) { document.documentElement.classList.add('donker'); }
+  document.addEventListener('DOMContentLoaded', function(){
+    var s = document.getElementById('themaSchakelaar');
+    if (!s) { return; }
+    s.checked = document.documentElement.classList.contains('donker');
+    setTimeout(function(){ document.documentElement.classList.add('klaar'); }, 50);
+    s.addEventListener('change', function(){
+      document.documentElement.classList.toggle('donker', s.checked);
+      try { localStorage.setItem('thema', s.checked ? 'donker' : 'licht'); } catch(e) {}
+    });
+  });
+})();
+)rawliteral";
+
 const char index_html[] = R"rawliteral(
 <!DOCTYPE HTML>
 <html>
   <head>
     <iframe style="display:none" name="hidden-form"></iframe>
+    <meta charset="utf-8">
     <title>Internetradio bediening</title>
     <meta name="viewport" content="width=device-width, initial-scale=.85">
+    <link rel="stylesheet" href="/thema.css">
+    <script src="/thema.js"></script>
   </head>
   <body>
+    <label class="thema"><span>Donker</span><input type="checkbox" id="themaSchakelaar"><span class="schuif"></span></label>
+    <div class="thema-ruimte"></div>
     <h3><center> ESP32 internetradio webinterface </center></h3>
     <h5><center> %zenderNu% </center></h5>
     <p><small><center>%song%</center></small></p>
@@ -619,7 +667,7 @@ const char index_html[] = R"rawliteral(
     </form>
     <br>
     <br>
-    <h6>Copyright &copy; XeNoN62 - V1.11. All Rights Reserved.</h6>
+    <h6>Copyright &copy; XeNoN62 - V1.12. All Rights Reserved.</h6>
     <script>
       function bevestig(){
         setTimeout(function(){document.location.reload();},250);
@@ -634,8 +682,11 @@ const char netwerk_html[] = R"rawliteral(
 <html>
   <head>
     <iframe style="display:none" name="hidden-form"></iframe>
+    <meta charset="utf-8">
     <title>Netwerk instellingen</title>
     <meta name="viewport" content="width=device-width, initial-scale=.85">
+    <link rel="stylesheet" href="/thema.css">
+    <script src="/thema.js"></script>
     <style>
         div.kader { position: relative; width: 400px; height: 12x; }
         div.links{ position: absolute; left : 0px; width: auto; height: 12px; }
@@ -645,6 +696,8 @@ const char netwerk_html[] = R"rawliteral(
     </style>
   </head>
   <body>
+    <label class="thema"><span>Donker</span><input type="checkbox" id="themaSchakelaar"><span class="schuif"></span></label>
+    <div class="thema-ruimte"></div>
     <p><small><center>%song%</center></small></p>
 
     <!-- Play / Stop -->
@@ -914,6 +967,17 @@ void html_input(){
   server.begin();
   Serial.println(WiFi.localIP());
   Serial.println(WiFi.softAPIP());
+  // dark mode bestanden (voor beide pagina's)
+  server.on("/thema.css", HTTP_GET, [](AsyncWebServerRequest *request){
+    AsyncWebServerResponse *response = request->beginResponse(200, "text/css", thema_css);
+    response->addHeader("Cache-Control", "max-age=86400");
+    request->send(response);
+  });
+  server.on("/thema.js", HTTP_GET, [](AsyncWebServerRequest *request){
+    AsyncWebServerResponse *response = request->beginResponse(200, "application/javascript", thema_js);
+    response->addHeader("Cache-Control", "max-age=86400");
+    request->send(response);
+  });
   if(netwerk){
     server.on("/", HTTP_GET, [](AsyncWebServerRequest *request){
       request->send(200, "text/html", index_html, processor);
