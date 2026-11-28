@@ -58,6 +58,9 @@ Web UI (http://webradio.local of het IP adres uit de seriele monitor):
     "ESP32pswd") met een pagina om ssid/wachtwoord in te stellen.
 
 Versiegeschiedenis:
+  1.16  Voettekst op alle pagina's (ook de bevestiging na opslaan WiFi):
+        "ESP32 Webradio vX.XX - (c) 2025 XeNoN62 - MIT-licentie"
+        ("All Rights Reserved" paste niet bij de MIT-licentie).
   1.15  Copyright- en versieregel gecentreerd op beide webpagina's.
   1.14  Code opgeschoond en gecontroleerd:
         - mp3 lijst bevatte alleen de bestandsnaam zonder map (file.name()
@@ -102,7 +105,7 @@ Veel luisterplezier!
 #include "Audio.h"
 #include "ES8388.h"
 
-#define VERSIE              "1.15"
+#define VERSIE              "1.16"
 
 /* --------------------- Pinnen (ESP32-A1S Audio Kit v2.2, ES8388) --------------------- */
 #define SD_CS               13
@@ -578,7 +581,7 @@ const char index_html[] = R"rawliteral(
     <br>
     <br>
     <p><small><center>IP: %ip_adres% &nbsp;&middot;&nbsp; http://webradio.local</center></small></p>
-    <h6 style="text-align:center;">Copyright &copy; XeNoN62 - V%versie%. All Rights Reserved.</h6>
+    <h6 style="text-align:center;">ESP32 Webradio v%versie% &middot; &copy; 2025 XeNoN62 &middot; MIT-licentie</h6>
     <script>
       function bevestig(){
         setTimeout(function(){document.location.reload();},250);
@@ -681,7 +684,7 @@ const char netwerk_html[] = R"rawliteral(
     <center><input type="submit" value="Bevestig"></center>
     </form>
     <br>
-    <h6 style="text-align:center;">Copyright &copy; XeNoN62 - V%versie%. All Rights Reserved.</h6>
+    <h6 style="text-align:center;">ESP32 Webradio v%versie% &middot; &copy; 2025 XeNoN62 &middot; MIT-licentie</h6>
     <script>
       function ok(){
         setTimeout(function(){document.location.reload();},250);
@@ -882,6 +885,7 @@ void html_input(){
           "<h3>WiFi gegevens opgeslagen</h3>"
           "<p>De radio herstart over 5 seconden en maakt verbinding met je netwerk.</p>"
           "<p>Daarna bereikbaar via <b>http://webradio.local</b> of het IP adres uit je router.</p>"
+          "<br><h6>ESP32 Webradio v" VERSIE " &middot; &copy; 2025 XeNoN62 &middot; MIT-licentie</h6>"
           "</body></html>");
       }
       else{
