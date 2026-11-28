@@ -3,6 +3,7 @@
 ## Inhoud
 - [Overzicht](#overzicht)
 - [Benodigdheden](#benodigdheden)
+- [Installeren met Arduino IDE 2.3.11](#installeren-met-arduino-ide-2311)
 - [Eerste start](#eerste-start)
 - [Webinterface](#webinterface)
   - [Home](#home)
@@ -24,6 +25,28 @@ Deze build is getest met **Ai-Thinker ESP32-Audio-Kit Serial to WI-FI Developmen
 - MicroSD-kaart (met `zender_data.csv` en optioneel mappen `mp3_0`, `mp3_1`, …)
 - Voedingsadapter/Micro-USB
 - WiFi-netwerk
+
+## Installeren met Arduino IDE 2.3.11
+
+**Board-pakket** (Tools → Board → Boards Manager): installeer **esp32 by Espressif Systems** versie **3.3.x** (getest met 3.3.13).
+
+**Libraries:**
+
+| Library | Versie | Installeren via |
+|---|---|---|
+| ESP Async WebServer (ESP32Async) | 3.12.x | Library Manager |
+| Async TCP (ESP32Async) | 3.6.x | Library Manager |
+| CSV Parser (michalmonday) | 1.4.x | Library Manager |
+| ESP32-audioI2S (schreibfaul1) | 4.x | ZIP van [GitHub](https://github.com/schreibfaul1/ESP32-audioI2S) → Sketch → Include Library → Add .ZIP Library |
+| es8388 (maditnerd) | – | ZIP van [GitHub](https://github.com/maditnerd/es8388) → Add .ZIP Library |
+
+> Heb je nog de oude **me-no-dev** versies van ESPAsyncWebServer/AsyncTCP in je `Arduino/libraries` map staan? Verwijder die, anders kiest de IDE mogelijk de verkeerde.
+
+**Board-instellingen (Tools):**
+- Board: **ESP32 Wrover Module** (PSRAM staat hier altijd aan; ESP32-audioI2S werkt niet zonder PSRAM)
+- Partition Scheme: **Huge APP (3MB No OTA/1MB SPIFFS)**
+
+DIP-schakelaars op de Audio Kit v2.2: 2 en 3 **ON**, 1, 4 en 5 **OFF**.
 
 ## Eerste start
 1. Plaats de microSD-kaart met `zender_data.csv` in de ESP32.

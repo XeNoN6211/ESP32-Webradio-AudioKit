@@ -20,26 +20,28 @@
 * SOFTWARE.
 
 ESP32_webradio_audiokit.ino
-Version: 1.10
+Version: 1.11
 Copyright (c) 2025 XeNoN62
-Date: 2025-08-19
-Arduino Version: 2.3.6
+Date: 2026-11-28
+Arduino IDE: 2.3.11
+ESP32 core: esp32 by Espressif Systems 3.3.x (getest met 3.3.13)
 
 ESP32 Webradio (AudioKit ES8388) - fixed10 (met Play/Stop knoppen, zonder deprecated send_P waarschuwingen)
 Auteur: XeNoN62 (gebruikersversie)
 Op basis van het originele project van thieu-b55; aangepast en opgeschoond.
 
-Benodigdheden (libraries):
-  - ESPAsyncWebServer (meest recente versie, via ZIP install van GitHub me-no-dev/ESPAsyncWebServer of fork van shorey/ESP_Async_WebServer)
-  - AsyncTCP (voor ESP32) (meest recente versie)
-  - ESP32-audioI2S (schreibfaul1/ESP32-audioI2S)
-  - es8388 (maditnerd/es8388)
-  - CSV_Parser (michalmonday/CSV-Parser-for-Arduino)
-  - Preferences (onderdeel van ESP32 core)
-  - SD, FS (onderdeel van ESP32 core)
+Benodigdheden (libraries) - getest met deze versies:
+  - ESP Async WebServer 3.12.x  (ESP32Async/ESPAsyncWebServer, via Library Manager)
+  - Async TCP 3.6.x             (ESP32Async/AsyncTCP, via Library Manager)
+    LET OP: de oude me-no-dev versies werken niet goed met core 3.x, verwijder die.
+  - ESP32-audioI2S 4.x          (schreibfaul1/ESP32-audioI2S, ZIP install van GitHub)
+  - es8388                      (maditnerd/es8388, ZIP install van GitHub)
+  - CSV Parser 1.4.x            (michalmonday/CSV-Parser-for-Arduino, via Library Manager)
+  - Preferences, SD, FS, SPI, Wire (onderdeel van ESP32 core)
 
-Board settings (voorbeeld):
-  - Board: "ESP32 Wrover Module"
+Board settings:
+  - Boards Manager: "esp32 by Espressif Systems" versie 3.3.x
+  - Board: "ESP32 Wrover Module" (PSRAM staat hierbij altijd aan; ESP32-audioI2S vereist PSRAM)
   - Partition Scheme: "Huge APP (3MB No OTA/1MB SPIFFS)"
 
 SD structuur (voorbeeld):
@@ -53,11 +55,21 @@ Web UI:
   - Keuze van zenders, EQ/Volume, zenderlijst bewerken
   - Play / Stop knoppen toegevoegd
 
+Wijzigingen 1.11 (Arduino IDE 2.3.11 / core 3.3.x / ESP32-audioI2S 4.x):
+  - Audio callbacks omgezet naar Audio::audio_info_callback. De oude functies
+    audio_showstreamtitle() en audio_eof_mp3() worden door audioI2S 4.x niet
+    meer aangeroepen (songtitel bleef leeg, mp3 speler stopte na 1 nummer).
+  - MCLK (GPIO0) wordt nu via audio.setPinout() ingesteld.
+  - readIP() gebruikt nu IPAddress.fromString(); de oude parser liet het
+    laatste cijfer van elk getal vallen (192 werd 19).
+  - Herstart na netwerkinstellingen gebeurt nu in loop() i.p.v. in de
+    webserver-callback (delay() daar gaf watchdog-resets).
+  - createDir() blijft niet meer eeuwig hangen (watchdog) als songlijst al bestaat.
+  - EQ/volume controle op de netwerkpagina gebruikte de verkeerde variabelen.
+
 Opmerkingen:
-  - De functie audio.i2s_mclk_pin_select() is NIET gebruikt (bestaat niet in jouw Audio lib).
   - Deprecated send_P() vervangen door request->send().
   - Extra function prototypes om "not declared" fouten te voorkomen
-  - Robuustere readIP() parser (trim + IPAddress.fromString)
   - Kleine veiligheidjes (bv. leeg = "")
 Veel luisterplezier!
 */
@@ -150,6 +162,10 @@ bool ssid_ingevuld = false;
 bool pswd_ingevuld = false;
 bool songlijsten = false;
 bool songlijst_bestaat_bool;
+bool mp3_modus = false;               // true zolang de mp3 speler actief is
+volatile bool volgend_mp3 = false;   // gezet door audio callback bij einde mp3
+volatile bool herstarten = false;     // gezet door webserver na opslaan netwerkgegevens
+unsigned long herstart_tijd = 0;
 char ip_char[20];
 char songfile[200];
 char mp3file[200];
@@ -228,8 +244,7 @@ void appendFile(fs::FS &fs, const char * path, const char * message);
 void writeFile(fs::FS &fs, const char * path, const char * message);
 void testDir(fs::FS &fs, const char * path);
 void createDir(fs::FS &fs, const char * path);
-void audio_showstreamtitle(const char *info);
-void audio_eof_mp3(const char *info);
+void my_audio_info(Audio::msg_t m);
 void files_in_mp3_0(fs::FS &fs, const char * dirname, uint8_t levels);
 void maak_lijst(fs::FS &fs, const char * dirname);
 void mp3_lijst_maken_gekozen();
@@ -259,8 +274,6 @@ void readFile(fs::FS &fs, const char * path){
 }
 
 void readIP(fs::FS &fs, const char * path){
-    int temp;
-    int temp1;
     File file = fs.open(path);
     if(!file){
       return;
@@ -271,14 +284,26 @@ void readIP(fs::FS &fs, const char * path){
       inputString += char(file.read());
       teller++;
     }
-    temp = inputString.indexOf('.');
-    ip_1_int = (inputString.substring(0, temp - 1)).toInt();
-    temp1 = inputString.indexOf('.', temp + 1);
-    ip_2_int = (inputString.substring(temp + 1 , temp1 - 1)).toInt();
-    temp = inputString.indexOf('.', temp1 + 1);
-    ip_3_int = (inputString.substring(temp1 + 1, temp - 1)).toInt();
-    ip_4_int = (inputString.substring(temp + 1, inputString.length() - 1)).toInt();
     file.close();
+    // spaties/newlines verwijderen (ook die tussen de getallen, zie webformulier)
+    String schoon = "";
+    for(unsigned int i = 0; i < inputString.length(); i++){
+      char c = inputString[i];
+      if((c >= '0' && c <= '9') || c == '.'){
+        schoon += c;
+      }
+    }
+    IPAddress ip;
+    if(ip.fromString(schoon)){
+      ip_1_int = ip[0];
+      ip_2_int = ip[1];
+      ip_3_int = ip[2];
+      ip_4_int = ip[3];
+    }
+    else{
+      Serial.print("Ongeldig IP adres in /ip: ");
+      Serial.println(inputString);
+    }
 }
 
 void deleteFile(fs::FS &fs, const char * path){
@@ -313,11 +338,11 @@ void testDir(fs::FS &fs, const char * path){
 void createDir(fs::FS &fs, const char * path){
   File root = fs.open(path);
   if(root){
+    root.close();
     songlijsten = true;
     lijst_maken = false;
-    while(1){
-      yield();
-    }
+    nog_mp3 = false;
+    return;
   }
   else{
     fs.mkdir(path);
@@ -325,15 +350,30 @@ void createDir(fs::FS &fs, const char * path){
 }
 
 /* --------------------- Audio callbacks --------------------- */
-void audio_showstreamtitle(const char *info){
-  if(kiezen == false){
-    streamsong = info;
+// ESP32-audioI2S 4.x: alle meldingen komen binnen via deze ene callback
+void my_audio_info(Audio::msg_t m){
+  switch(m.e){
+    case Audio::evt_streamtitle:
+      if((kiezen == false) && m.msg){
+        streamsong = m.msg;
+      }
+      break;
+    case Audio::evt_eof:
+      // alleen bij mp3 van SD kaart naar het volgende nummer
+      if(mp3_modus){
+        volgend_mp3 = true;
+      }
+      break;
+    case Audio::evt_info:
+    case Audio::evt_log:
+      if(m.msg){
+        Serial.print("audio: ");
+        Serial.println(m.msg);
+      }
+      break;
+    default:
+      break;
   }
-}
-
-void audio_eof_mp3(const char *info){
-  mp3_volgend();
-  streamsong = mp3titel.substring(0, (mp3titel.length() - 4));
 }
 
 /* --------------------- MP3 / Lijsten --------------------- */
@@ -368,6 +408,9 @@ void maak_lijst(fs::FS &fs, const char * dirname){
       songlijst_folder = "/songlijst" + String(songlijst_index);
       songlijst_folder.toCharArray(songlijst_dir, (songlijst_folder.length() + 1));
       createDir(SD, songlijst_dir);
+      if(songlijsten){
+        return;
+      }
     }
     songstring = file.name();
     songlijst_folder = "/songlijst" + String(songlijst_index) + "/s" + String(mp3_aantal);
@@ -387,6 +430,7 @@ void mp3_lijst_maken_gekozen(){
   nog_mp3 = true;
   mp3_folder_teller = 0;
   songlijst_index_vorig = -1;
+  songlijsten = false;
   while(nog_mp3){
     mp3_folder = "/mp3_" + String(mp3_folder_teller);
     inlezen_nu = millis() - inlezen_begin;
@@ -395,6 +439,10 @@ void mp3_lijst_maken_gekozen(){
     mp3_folder.toCharArray(mp3_dir, (mp3_folder.length() + 1));
     maak_lijst(SD, mp3_dir);
     mp3_folder_teller ++;
+  }
+  if(songlijsten){
+    Serial.println("songlijst bestaat al, eerst alle /songlijstXX verwijderen");
+    return;
   }
   String(mp3_aantal - 1).toCharArray(totaal_mp3, (String(mp3_aantal - 1).length() +1));
   writeFile(SD, "/totaal", totaal_mp3);
@@ -408,6 +456,7 @@ void mp3_lijst_maken_gekozen(){
 }
 
 void mp3_gekozen(){
+  mp3_modus = true;
   readFile(SD, "/totaal");
   totaal = inputString.substring(0, teller);
   totaalmp3 = totaal.toInt();
@@ -416,8 +465,14 @@ void mp3_gekozen(){
 }
 
 void mp3_volgend(){
+  if((totaalmp3 <= 0) || (mp3_per_songlijst <= 0)){
+    Serial.println("geen mp3 lijst, eerst 'Maak mp3 lijst' gebruiken");
+    return;
+  }
   mp3_ok = false;
-  while(mp3_ok == false){
+  int pogingen = 0;
+  while((mp3_ok == false) && (pogingen < 20)){
+    pogingen++;
     volgend = random(totaalmp3);
     songindex = volgend / mp3_per_songlijst;
     songstring = "/songlijst" + String(songindex) + "/s" + String(volgend);
@@ -425,6 +480,10 @@ void mp3_volgend(){
     readFile(SD, songfile);
     inputString.toCharArray(mp3file, inputString.length() + 1);
     mp3_ok = audio.connecttoFS(SD, mp3file);
+  }
+  if(!mp3_ok){
+    Serial.println("geen afspeelbare mp3 gevonden");
+    return;
   }
   songstring = String(mp3file);
   eerste = songstring.indexOf("/");
@@ -434,6 +493,7 @@ void mp3_volgend(){
 
 /* --------------------- Radio --------------------- */
 void radio_gekozen(){
+  mp3_modus = false;
   memset(url, 0, sizeof(url));
   strcpy(url, urlarray[keuze]);
   memset(zendernaam, 0, sizeof(zendernaam));
@@ -559,7 +619,7 @@ const char index_html[] = R"rawliteral(
     </form>
     <br>
     <br>
-    <h6>Copyright &copy; XeNoN62 - V1.10. All Rights Reserved.</h6>
+    <h6>Copyright &copy; XeNoN62 - V1.11. All Rights Reserved.</h6>
     <script>
       function bevestig(){
         setTimeout(function(){document.location.reload();},250);
@@ -868,6 +928,7 @@ void html_input(){
       // STOP / PLAY
       if (request->hasParam(STOP_INPUT)) {
         audio.stopSong();
+        mp3_modus = false;
         kiezen = false;
       }
       if (request->hasParam(PLAY_INPUT)) {
@@ -1005,6 +1066,7 @@ void html_input(){
       // STOP / PLAY
       if (request->hasParam(STOP_INPUT)) {
         audio.stopSong();
+        mp3_modus = false;
         kiezen = false;
       }
       if (request->hasParam(PLAY_INPUT)) {
@@ -1031,6 +1093,7 @@ void html_input(){
       if(request->hasParam(BEVESTIG_MP3)){
         if(gn_keuze == 0){
           audio.stopSong();
+          mp3_modus = false;
         }
         if(gn_keuze == 1){
           speel_mp3 = true;
@@ -1062,10 +1125,10 @@ void html_input(){
         if((midden_keuze > -41) && (midden_keuze < 7)){
           midden_gekozen = midden_keuze;
         }
-        if((laag_keuze > -41) && (laag_keuze < 7)){
+        if((hoog_keuze > -41) && (hoog_keuze < 7)){
           hoog_gekozen = hoog_keuze;
         }
-        if((volume_keuze > -1) && (laag_keuze < 22)){
+        if((volume_keuze > -1) && (volume_keuze < 22)){
           volume_gekozen = volume_keuze;
         }
         audio.setVolume(volume_gekozen);
@@ -1108,8 +1171,8 @@ void html_input(){
         ip_string.toCharArray(ip_char, (ip_string.length() + 1));
         writeFile(SD, "/ip", ip_char);
         Serial.println("Restart over 5 seconden");
-        delay(5000);
-        ESP.restart();
+        herstart_tijd = millis();
+        herstarten = true;
       }
     });
   }
@@ -1130,7 +1193,8 @@ void setup(){
     Serial.println("dac verbindinding mislukt");
     delay(1000);
   }
-  audio.setPinout(I2S_BCLK, I2S_LRC, I2S_DSIN);
+  Audio::audio_info_callback = my_audio_info;
+  audio.setPinout(I2S_BCLK, I2S_LRC, I2S_DSIN, I2S_MCLK);
   pref.begin("WebRadio", false);
   if(pref.getString("controle") != "dummy geladen"){
     pref.putShort("station", 1);
@@ -1203,6 +1267,14 @@ void setup(){
 }
 
 void loop(){
+  if(herstarten && (millis() - herstart_tijd > 5000)){
+    ESP.restart();
+  }
+  if(volgend_mp3 == true){
+    volgend_mp3 = false;
+    mp3_volgend();
+    streamsong = mp3titel.substring(0, (mp3titel.length() - 4));
+  }
   if(schrijf_csv == true){
     schrijf_csv = false;
     schrijf_naar_csv();
