@@ -118,5 +118,9 @@ KEXP,http://kexp-mp3-128.streamguys1.com/kexp128.mp3
 
 - **MP3-speler start niet**  
   Controleer of `/totaal` en `/songlijstX`-bestanden/mappen zijn aangemaakt. Zo niet, laat opnieuw **mp3 lijst maken** lopen.
+  Heb je de lijst gemaakt met een versie ouder dan **1.14**? Die lijst bevat geen mapnamen en werkt niet. Verwijder alle `/songlijstX`-mappen en `/totaal` van de SD-kaart en kies opnieuw **mp3 lijst maken**.
+
+- **Welke versie draait er?**  
+  Het versienummer staat onderaan beide webpagina's en in de seriële monitor bij het opstarten.
 
 ---
