@@ -4,6 +4,7 @@
 - [Overzicht](#overzicht)
 - [Benodigdheden](#benodigdheden)
 - [Installeren met Arduino IDE 2.3.11](#installeren-met-arduino-ide-2311)
+- [SD-kaart voorbereiden](#sd-kaart-voorbereiden)
 - [Eerste start](#eerste-start)
 - [Webinterface](#webinterface)
   - [Home](#home)
@@ -15,14 +16,14 @@
 - [Veelvoorkomende problemen](#veelvoorkomende-problemen)
 
 ## Overzicht
-ESP32 Webradio speelt internetradio en lokaal opgeslagen mp3's af. Je bedient alles via een eenvoudige webinterface op het IP-adres van de ESP32.  
-Deze build is getest met **Ai-Thinker ESP32-Audio-Kit Serial to WI-FI Development Board**.
+ESP32 Webradio speelt internetradio en lokaal opgeslagen mp3's af. Je bedient alles via een eenvoudige webinterface op **http://webradio.local** of op het IP-adres van de ESP32.
+Deze build is getest met het **Ai-Thinker ESP32-Audio-Kit Serial to WI-FI Development Board** (ESP32-A1S met ES8388-codec).
 
 ![Ai-Thinker ESP32-Audio-Kit](img/Ai-Thinker-ESP32-Audio-Kit.png)
 
 ## Benodigdheden
-- Ai-Thinker ESP32-Audio-Kit Serial to WI-FI Development Board
-- MicroSD-kaart (met `zender_data.csv` en optioneel mappen `mp3_0`, `mp3_1`, …)
+- Ai-Thinker ESP32-Audio-Kit Serial to WI-FI Development Board (v2.2)
+- MicroSD-kaart (zie [SD-kaart voorbereiden](#sd-kaart-voorbereiden))
 - Voedingsadapter/Micro-USB
 - WiFi-netwerk
 
@@ -48,52 +49,80 @@ Deze build is getest met **Ai-Thinker ESP32-Audio-Kit Serial to WI-FI Developmen
 
 DIP-schakelaars op de Audio Kit v2.2: 2 en 3 **ON**, 1, 4 en 5 **OFF**.
 
+## SD-kaart voorbereiden
+Pak `SD card files.zip` uit en zet de bestanden in de **root** van de SD-kaart:
+
+| Bestand / map | Inhoud |
+|---|---|
+| `/zender_data.csv` | Je zenderlijst, zie [voorbeeld](#voorbeeld-zender_datacsv) |
+| `/ssid` | Naam van je WiFi-netwerk (mag leeg blijven, zie [Eerste start](#eerste-start)) |
+| `/pswd` | Wachtwoord van je WiFi-netwerk (mag leeg blijven) |
+| `/totaal` | Wordt door **mp3 lijst maken** ingevuld |
+| `/mp3_0`, `/mp3_1`, … | Optioneel: mappen met je mp3's. Zet hier alleen mp3-bestanden in. |
+
+De mappen `/songlijst0`, `/songlijst1`, … worden automatisch aangemaakt door **mp3 lijst maken**.
+
+> Het bestand `/ip` uit oudere versies wordt niet meer gebruikt en mag weg: de radio krijgt zijn IP-adres automatisch van je router.
+
 ## Eerste start
-1. Plaats de microSD-kaart met `zender_data.csv` in de ESP32.
-2. Start de ESP32 op.
-3. Verbind met je router **of** met het AP `ESP32webradio` (wachtwoord: `ESP32pswd`).  
-4. Open in je browser: **http://webradio.local** of `http://<IP-adres>` van de ESP32. Het IP-adres krijgt de radio automatisch van je router (DHCP); je ziet het onderaan de webpagina en in de seriële monitor.
+1. Plaats de microSD-kaart in de ESP32 en zet hem aan.
+2. **Nog geen WiFi ingesteld** (of verbinden lukt niet binnen 15 seconden)?
+   De radio start dan als access point. Verbind je telefoon met WiFi-netwerk **`ESP32webradio`** (wachtwoord **`ESP32pswd`**) en open **http://192.168.4.1**. Vul op de [netwerkpagina](#netwerkinstellingen) je WiFi-naam en wachtwoord in en druk op **Bevestig**. De radio herstart na 5 seconden.
+   _Je kunt de naam en het wachtwoord ook rechtstreeks in de bestanden `/ssid` en `/pswd` op de SD-kaart zetten._
+3. Is de radio met je WiFi verbonden, dan begint hij de laatst gekozen zender af te spelen.
+4. Open in je browser **http://webradio.local** of `http://<IP-adres>`. Het IP-adres krijgt de radio automatisch van je router (DHCP); je ziet het onderaan de webpagina en in de seriële monitor (115200 baud).
    > Op sommige Android-toestellen werkt `webradio.local` niet; gebruik dan het IP-adres of zet in je router een DHCP-reservering.
 
 ## Webinterface
+Op elke pagina zit rechtsboven de schakelaar **Donker** voor dark mode. Je keuze wordt per browser onthouden; heb je nog niets gekozen, dan volgt de pagina de licht/donker-instelling van je telefoon of computer.
+Onderaan elke pagina staat het versienummer.
 
 ### Home
 ![Home](img/01-home.png)
 
 - Bovenin zie je de huidige zender en (indien beschikbaar) de songtitel.
-- Met **- / + / OK** kies je een zender uit je lijst.
-- Rechtsboven zit de schakelaar **Donker** voor dark mode. Je keuze wordt per browser onthouden; heb je nog niets gekozen, dan volgt de pagina de licht/donker-instelling van je telefoon of computer.
+- **Stop / Play** stopt of hervat het afspelen.
+- Met **- / +** blader je door je zenders. Na de laatste zender volgen **mp3 lijst maken** en **mp3 speler**. Druk op **OK** om je keuze te starten.
+  Bevestig je niet binnen 5 seconden, dan springt de keuze terug naar wat er speelt.
+- De gekozen zender wordt onthouden en na een herstart weer afgespeeld.
+- Onderaan staan het IP-adres en het versienummer.
 
 ### EQ & Volume
 ![EQ & Volume](img/02-eq-volume.png)
 
-- **L / M / H**: Equalizerwaarden (-40 t/m +6 dB).
+- **L / M / H**: Equalizer laag/midden/hoog (-40 t/m +6 dB).
 - **V**: Volume (0 t/m 21).
-- Bevestig met **OK** om instellingen op te slaan.
+- Bevestig met **OK**. De instellingen worden opgeslagen en blijven bewaard na een herstart. Waarden buiten het bereik worden genegeerd.
 
 ### Zenders bewerken
 ![Zenders bewerken](img/03-edit-stations.png)
 
-- Selecteer een **index** met **- / +** bij *Instellen zender en url*.
-- Vul **zendernaam** en **url** in en druk op **OK**.
-- De lijst wordt naar `zender_data.csv` teruggeschreven.
+- Kies met **- / +** bij *Instellen zender en url* een plaats in de lijst (0 t/m 74, dus maximaal 75 zenders).
+- Vul **zendernaam** (max. 39 tekens) en **url** in en druk op **OK**. Een komma in de naam wordt een spatie.
+- Een plaats met een lege url (of een url die niet met `http` begint) wordt overgeslagen. Zo verwijder je een zender.
+- De lijst wordt direct naar `zender_data.csv` op de SD-kaart geschreven.
 
 ### Netwerkinstellingen
 ![Netwerkinstellingen](img/04-network.png)
 
-- In **AP-modus** kun je **SSID** en **PSWD** instellen. Het IP-adres wordt automatisch door je router toegekend.
-- Na bevestigen herstart de ESP32.
+Deze pagina zie je alleen als de radio als access point draait (zie [Eerste start](#eerste-start)).
+
+- Vul **ssid** (WiFi-naam) en **pswd** (wachtwoord) in en druk op **Bevestig**. Je krijgt een bevestiging en de radio herstart na 5 seconden. Het IP-adres wordt daarna automatisch door je router toegekend.
+- Zonder WiFi is er geen internetradio, maar je kunt wel mp3's van de SD-kaart afspelen: kies met **- / + / OK** tussen **Stop mp3 speler**, **mp3 speler** en **Maak mp3 lijst**.
+- **Stop / Play** en **EQ & Volume** werken hier hetzelfde als op de homepagina.
 
 ### MP3-lijst maken
 ![MP3-lijst maken](img/05-mp3-builder.png)
 
-- Kies **mp3 lijst maken** in het selectieveld.
-- Het systeem doorzoekt mappen `mp3_0`, `mp3_1`, … en maakt songlijsten (`/songlijstX`).
-- Na afloop kun je via **mp3 speler** willekeurig afspelen.
+- Kies **mp3 lijst maken** (homepagina) of **Maak mp3 lijst** (netwerkpagina) en druk op **OK**.
+- De radio leest de mappen `/mp3_0`, `/mp3_1`, … in en maakt songlijsten (`/songlijstX`) en `/totaal`. De voortgang zie je op de pagina; bij veel mp3's kan dit even duren.
+- `/mp3_0` mag niet leeg zijn: het aantal bestanden daarin bepaalt hoe groot elke songlijst wordt.
+- Na afloop start de **mp3 speler** vanzelf. Die speelt willekeurige nummers en gaat na elk nummer automatisch door.
+- Staat er al een lijst op de kaart, dan verschijnt **EERST ALLE SONGLIJST MAPPEN EN /totaal VERWIJDEREN**. Verwijder die mappen en `/totaal` en probeer opnieuw.
 
 ## Voorbeeld `zender_data.csv`
 
-> **Let op:** Dit bestand **heeft geen header**. Elke regel is:  
+> **Let op:** Dit bestand **heeft geen header**. Elke regel is:
 > `zendernaam,stream-url`.
 
 Een klein voorbeeld (in de root van de SD-kaart als `/zender_data.csv`):
@@ -110,17 +139,23 @@ KEXP,http://kexp-mp3-128.streamguys1.com/kexp128.mp3
 
 ## Veelvoorkomende problemen
 
-- **Geen zenders in de lijst zichtbaar**  
-  Controleer of elke URL in `zender_data.csv` met `http` begint _(het systeem filtert hierop)_.
+- **Geen zenders in de lijst zichtbaar**
+  Controleer of elke URL in `zender_data.csv` met `http` begint _(het systeem filtert hierop)_ en of het bestand in de root van de SD-kaart staat.
 
-- **Webinterface laadt niet**  
-  Probeer http://webradio.local, controleer het IP-adres in de seriële monitor of in je router, of verbind met het AP `ESP32webradio`.
+- **Webinterface laadt niet**
+  Probeer http://webradio.local, controleer het IP-adres in de seriële monitor of in je router, of verbind met het AP `ESP32webradio` en ga naar http://192.168.4.1.
 
-- **MP3-speler start niet**  
-  Controleer of `/totaal` en `/songlijstX`-bestanden/mappen zijn aangemaakt. Zo niet, laat opnieuw **mp3 lijst maken** lopen.
+- **Radio start steeds als access point**
+  De WiFi-naam of het wachtwoord in `/ssid` / `/pswd` klopt niet, of je netwerk is niet binnen 15 seconden bereikbaar. Vul de gegevens opnieuw in op de netwerkpagina.
+
+- **Geen geluid**
+  Controleer de DIP-schakelaars (2 en 3 **ON**, 1, 4 en 5 **OFF**) en het volume (V groter dan 0). In de seriële monitor zie je meldingen van de audiobibliotheek.
+
+- **MP3-speler start niet**
+  Controleer of `/totaal` en `/songlijstX`-mappen zijn aangemaakt. Zo niet, laat opnieuw **mp3 lijst maken** lopen.
   Heb je de lijst gemaakt met een versie ouder dan **1.14**? Die lijst bevat geen mapnamen en werkt niet. Verwijder alle `/songlijstX`-mappen en `/totaal` van de SD-kaart en kies opnieuw **mp3 lijst maken**.
 
-- **Welke versie draait er?**  
-  Het versienummer staat onderaan beide webpagina's en in de seriële monitor bij het opstarten.
+- **Welke versie draait er?**
+  Het versienummer staat onderaan elke webpagina en in de seriële monitor bij het opstarten.
 
 ---
