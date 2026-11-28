@@ -58,6 +58,7 @@ Web UI (http://webradio.local of het IP adres uit de seriele monitor):
     "ESP32pswd") met een pagina om ssid/wachtwoord in te stellen.
 
 Versiegeschiedenis:
+  1.15  Copyright- en versieregel gecentreerd op beide webpagina's.
   1.14  Code opgeschoond en gecontroleerd:
         - mp3 lijst bevatte alleen de bestandsnaam zonder map (file.name()
           geeft sinds core 2.x geen pad meer), waardoor de mp3 speler niets
@@ -101,7 +102,7 @@ Veel luisterplezier!
 #include "Audio.h"
 #include "ES8388.h"
 
-#define VERSIE              "1.14"
+#define VERSIE              "1.15"
 
 /* --------------------- Pinnen (ESP32-A1S Audio Kit v2.2, ES8388) --------------------- */
 #define SD_CS               13
@@ -577,7 +578,7 @@ const char index_html[] = R"rawliteral(
     <br>
     <br>
     <p><small><center>IP: %ip_adres% &nbsp;&middot;&nbsp; http://webradio.local</center></small></p>
-    <h6>Copyright &copy; XeNoN62 - V%versie%. All Rights Reserved.</h6>
+    <h6 style="text-align:center;">Copyright &copy; XeNoN62 - V%versie%. All Rights Reserved.</h6>
     <script>
       function bevestig(){
         setTimeout(function(){document.location.reload();},250);
@@ -680,7 +681,7 @@ const char netwerk_html[] = R"rawliteral(
     <center><input type="submit" value="Bevestig"></center>
     </form>
     <br>
-    <h6>Copyright &copy; XeNoN62 - V%versie%. All Rights Reserved.</h6>
+    <h6 style="text-align:center;">Copyright &copy; XeNoN62 - V%versie%. All Rights Reserved.</h6>
     <script>
       function ok(){
         setTimeout(function(){document.location.reload();},250);
